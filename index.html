@@ -381,7 +381,7 @@ function renderMov() {
 
 function renderRisp() {
   pinUI();
-  const maxM = maxMonth(), years = [];
+  const maxM = month > maxMonth() ? month : maxMonth(), years = [];
   for (let y = 2027; y <= +maxM.slice(0,4); y++) years.push(String(y));
   if (!years.includes(anno)) anno = years[years.length - 1];
   const all = sums(items.filter(i => i.data && i.data.slice(0,7) >= START));
@@ -402,7 +402,7 @@ function renderRisp() {
 function render() {
   $('meseLbl').textContent = mLabel(month);
   $('prev').disabled = month <= START;
-  $('next').disabled = month >= maxMonth();
+  $('next').disabled = false;
   for (const v of ['mese','movimenti','risparmi']) $('v-' + v).hidden = view !== v;
   document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-current', b.dataset.go === view ? 'page' : 'false'));
   renderStato();
@@ -480,7 +480,7 @@ document.addEventListener('click', e => {
   else if (t.id === 'copyF') copiaFisse(t);
 });
 $('prev').onclick = () => { if (month > START) { month = addM(month, -1); anno = month.slice(0,4); render(); } };
-$('next').onclick = () => { if (month < maxMonth()) { month = addM(month, 1); anno = month.slice(0,4); render(); } };
+$('next').onclick = () => { month = addM(month, 1); anno = month.slice(0,4); render(); };
 $('add').onclick = () => openForm(null);
 $('close').onclick = closeForm;
 $('ov').addEventListener('click', e => { if (e.target === $('ov')) closeForm(); });
