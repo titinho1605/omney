@@ -165,6 +165,8 @@ main{max-width:560px;margin:0 auto;padding:16px 16px calc(120px + env(safe-area-
     .bk{display:flex;gap:8px;margin-top:12px}
     .bk button,.bk label{flex:1;min-height:48px;border:1px solid var(--line);background:var(--bg);border-radius:12px;font-weight:600;font-size:15px;display:flex;align-items:center;justify-content:center;cursor:pointer}
     .bk button{background:var(--lime);border-color:var(--lime);color:#0E1116}
+    .bk button.sec{background:var(--bg);border-color:var(--line);color:var(--ink)}
+    .bk [hidden]{display:none}
     .bk input{position:absolute;width:1px;height:1px;opacity:0}
     .bk label:focus-within{outline:2px solid var(--lime);outline-offset:2px}
     #bkMsg{font-size:13px;margin-top:10px;color:var(--mute)}
@@ -177,6 +179,12 @@ main{max-width:560px;margin:0 auto;padding:16px 16px calc(120px + env(safe-area-
         <label>Importa backup<input type="file" id="imp" accept=".json,application/json"></label>
       </div>
       <div id="bkMsg" role="status"></div>
+      <h2 style="margin-top:22px">PIN</h2>
+      <div class="lbl" style="font-size:14px" id="pinInfo"></div>
+      <div class="bk">
+        <button type="button" id="pinSet">Imposta PIN</button>
+        <button type="button" class="sec" id="pinOffWrap"><span id="pinOff">Togli il PIN</span></button>
+      </div>
     </div>
   </section>
 </main>
@@ -233,6 +241,44 @@ main{max-width:560px;margin:0 auto;padding:16px 16px calc(120px + env(safe-area-
       <button type="submit" class="save" id="fSave">Salva</button>
     </div>
   </form>
+</div>
+
+<style>
+.lock{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom))}
+.lock[hidden]{display:none}
+.lk-in{width:100%;max-width:340px;display:flex;flex-direction:column;align-items:center;gap:18px;text-align:center}
+.lk-in .brand{font-size:30px}
+#lkT{font-size:17px;font-weight:600}
+#lkSub{font-size:14px;color:var(--mute);margin-top:-10px;min-height:1em}
+.dots{display:flex;gap:18px}
+.dots i{width:16px;height:16px;border-radius:99px;border:2px solid #4A5566}
+.dots i.on{background:var(--lime);border-color:var(--lime)}
+.dots.bad{animation:shake .35s}
+@keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.lk-msg{font-size:14px;color:var(--red);min-height:1.5em}
+.pad{display:grid;grid-template-columns:repeat(3,72px);gap:14px 26px}
+.pad button{width:72px;height:72px;border-radius:99px;border:1px solid var(--line);background:var(--card);font-family:var(--hd);font-size:28px;font-weight:600}
+.pad button:active{background:#262D38}
+.pad .gh{border:0;background:none;font-family:Inter,sans-serif;font-size:15px;font-weight:500;color:var(--mute)}
+.pad .gh[hidden]{visibility:hidden;display:block}
+.danger{min-height:48px;border:0;border-radius:12px;background:var(--red);color:#0E1116;font-weight:700;padding:0 18px}
+</style>
+<div class="lock" id="lock" hidden role="dialog" aria-modal="true" aria-labelledby="lkT">
+  <div class="lk-in">
+    <div class="brand">omney<b>.</b></div>
+    <div id="lkT">Inserisci il PIN</div>
+    <div id="lkSub"></div>
+    <div class="dots" id="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="lk-msg" id="lkMsg" role="alert"></div>
+    <div class="pad" id="pad">
+      <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button>
+      <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button>
+      <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
+      <button type="button" class="gh" id="lkCancel" hidden>Annulla</button><button type="button" data-k="0">0</button><button type="button" class="gh" data-k="del" aria-label="Cancella cifra">⌫</button>
+    </div>
+    <button type="button" class="link" id="lkForgot">PIN dimenticato?</button>
+    <div id="lkReset"></div>
+  </div>
 </div>
 
 <script>
@@ -334,6 +380,7 @@ function renderMov() {
 }
 
 function renderRisp() {
+  pinUI();
   const maxM = maxMonth(), years = [];
   for (let y = 2027; y <= +maxM.slice(0,4); y++) years.push(String(y));
   if (!years.includes(anno)) anno = years[years.length - 1];
@@ -488,12 +535,95 @@ document.addEventListener('click', e => {
     render(); bkMsg('Dati importati: ' + items.length + ' movimenti.');
   }
 });
+
+/* ---------- PIN ---------- */
+const PK = 'omney.pin';
+const lk = {mode: 'unlock', entry: '', first: '', fails: 0, until: 0, cancel: false, hiddenAt: 0};
+const getPin = () => { try { const j = JSON.parse(localStorage.getItem(PK) || 'null'); return j && j.h && j.s ? j : null; } catch (e) { return null; } };
+async function hashPin(pin, salt) {
+  const txt = salt + ':' + pin;
+  if (self.crypto && crypto.subtle) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+  let h = 2166136261; for (let k = 0; k < txt.length; k++) { h ^= txt.charCodeAt(k); h = Math.imul(h, 16777619) >>> 0; } return 'f' + h.toString(16);
+}
+function dots() { $('dots').querySelectorAll('i').forEach((d, k) => d.classList.toggle('on', k < lk.entry.length)); }
+function showLock(mode, cancel) {
+  lk.mode = mode; lk.entry = ''; lk.cancel = !!cancel; if (mode === 'new1') lk.first = '';
+  const T = {unlock: 'Inserisci il PIN', new1: 'Scegli un PIN di 4 cifre', new2: 'Ripeti il PIN'};
+  $('lkT').textContent = T[mode];
+  $('lkSub').textContent = mode === 'new1' ? 'Ti servirà per aprire omney' : '';
+  $('lkCancel').hidden = !cancel; $('lkForgot').hidden = mode !== 'unlock';
+  $('lkMsg').textContent = ''; $('lkReset').innerHTML = '';
+  $('lock').hidden = false; dots();
+}
+function hideLock() { $('lock').hidden = true; lk.entry = ''; render(); }
+function bad(msg) { lk.entry = ''; dots(); $('lkMsg').textContent = msg; const d = $('dots'); d.classList.remove('bad'); void d.offsetWidth; d.classList.add('bad'); }
+async function lkDone() {
+  const pin = lk.entry;
+  if (lk.mode === 'unlock') {
+    const p = getPin();
+    if (!p) return hideLock();
+    if (await hashPin(pin, p.s) === p.h) { lk.fails = 0; return hideLock(); }
+    lk.fails++;
+    if (lk.fails >= 5) { lk.until = Date.now() + 30000; lk.fails = 0; bad('Troppi tentativi: riprova tra 30 secondi.'); }
+    else bad('PIN sbagliato. Riprova.');
+  } else if (lk.mode === 'new1') {
+    lk.first = pin; lk.entry = ''; lk.mode = 'new2'; $('lkT').textContent = 'Ripeti il PIN'; $('lkSub').textContent = ''; $('lkMsg').textContent = ''; dots();
+  } else if (lk.mode === 'new2') {
+    if (pin !== lk.first) { lk.mode = 'new1'; lk.first = ''; $('lkT').textContent = 'Scegli un PIN di 4 cifre'; bad('I due PIN non coincidono. Ricomincia.'); return; }
+    const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    try { localStorage.setItem(PK, JSON.stringify({s: salt, h: await hashPin(pin, salt)})); localStorage.removeItem(PK + '.skip'); }
+    catch (e) { bad('Non riesco a salvare il PIN su questo browser.'); return; }
+    hideLock(); bkMsg('PIN impostato.');
+  }
+}
+function lkKey(k) {
+  if (Date.now() < lk.until) { $('lkMsg').textContent = 'Troppi tentativi: aspetta ancora ' + Math.ceil((lk.until - Date.now()) / 1000) + ' secondi.'; return; }
+  if (k === 'del') { lk.entry = lk.entry.slice(0, -1); dots(); return; }
+  if (lk.entry.length >= 4) return;
+  lk.entry += k; dots(); $('lkMsg').textContent = '';
+  if (lk.entry.length === 4) setTimeout(lkDone, 120);
+}
+$('pad').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (b) lkKey(b.dataset.k); });
+$('lkCancel').onclick = () => { if (lk.cancel) { if (!getPin()) { try { localStorage.setItem(PK + '.skip', '1'); } catch (e) {} } hideLock(); } };
+document.addEventListener('keydown', e => { if ($('lock').hidden) return; if (/^[0-9]$/.test(e.key)) lkKey(e.key); else if (e.key === 'Backspace') lkKey('del'); else if (e.key === 'Escape' && lk.cancel) $('lkCancel').click(); });
+$('lkForgot').onclick = () => {
+  $('lkReset').innerHTML = '';
+  const t = document.createElement('div'); t.className = 'lbl'; t.style.cssText = 'font-size:14px;margin-bottom:10px';
+  t.textContent = 'Il PIN non si può recuperare. Puoi solo cancellare tutti i dati di omney su questo telefono e ricominciare (poi puoi reimportare un backup, se ne hai uno).';
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'danger'; b.textContent = 'Cancella tutto e ricomincia';
+  b.onclick = () => {
+    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Sì, cancella tutti i dati'; return; }
+    try { localStorage.removeItem(KEY); localStorage.removeItem(PK); } catch (e) {}
+    items = []; month = todayM < START ? START : todayM; render(); showLock('new1', true);
+  };
+  $('lkReset').append(t, b);
+};
+function pinUI() {
+  const on = !!getPin();
+  $('pinInfo').textContent = on ? 'omney chiede il PIN quando lo apri e quando ci torni dopo più di un minuto.' : 'Nessun PIN: chiunque abbia il telefono sbloccato può aprire omney.';
+  $('pinSet').textContent = on ? 'Cambia PIN' : 'Imposta PIN';
+  $('pinOffWrap').hidden = !on; $('pinOff').textContent = 'Togli il PIN'; delete $('pinOffWrap').dataset.sure;
+}
+$('pinSet').onclick = () => showLock('new1', true);
+$('pinOffWrap').onclick = () => {
+  const w = $('pinOffWrap');
+  if (w.dataset.sure !== '1') { w.dataset.sure = '1'; $('pinOff').textContent = 'Conferma: togli il PIN'; return; }
+  try { localStorage.removeItem(PK); localStorage.setItem(PK + '.skip', '1'); } catch (e) {}
+  pinUI(); bkMsg('PIN tolto.');
+};
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) lk.hiddenAt = Date.now();
+  else if (getPin() && $('lock').hidden && lk.hiddenAt && Date.now() - lk.hiddenAt > 60000) { $('ov').hidden = true; showLock('unlock'); }
+});
 function start() {
   const h = location.hash.slice(1);
   if (['mese','movimenti','risparmi'].includes(h)) view = h;
   load();
   anno = month.slice(0,4);
   render();
+  if (mode === 'nostore') return;
+  if (getPin()) showLock('unlock');
+  else { let skip = null; try { skip = localStorage.getItem(PK + '.skip'); } catch (e) {} if (!skip) showLock('new1', true); }
 }
 start();
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
