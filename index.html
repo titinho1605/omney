@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#0E1116">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="omney">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -23,7 +23,8 @@ button{cursor:pointer}
 :focus-visible{outline:2px solid var(--lime);outline-offset:2px}
 h1,h2{font-family:var(--hd);margin:0;letter-spacing:-.01em}
 [hidden]{display:none!important}
-html,body{background:var(--bg);height:100%;overflow:hidden;overscroll-behavior:none}
+html,body{background:var(--bg);margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
+body{position:fixed;inset:0;width:100%}
 #scroller{position:fixed;inset:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-y:auto;scrollbar-width:none}
 #scroller::-webkit-scrollbar{display:none;width:0;height:0}
 main{min-height:calc(100% + 1px)}
