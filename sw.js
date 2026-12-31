@@ -1,6 +1,6 @@
 // omney: fa funzionare l'app anche senza connessione.
 // Quando cambi index.html, aumenta il numero qui sotto per aggiornare l'app sui telefoni.
-const CACHE = 'omney-v9';
+const CACHE = 'omney-v10';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './inter.woff2', './space-grotesk.woff2'];
 
 self.addEventListener('install', e => {
