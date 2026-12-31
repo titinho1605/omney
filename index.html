@@ -78,6 +78,10 @@ main{max-width:560px;margin:0 auto;padding:calc(81px + env(safe-area-inset-top))
 .mix-l{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
 .mix-l b{color:var(--lime)}
 .lbl{font-size:12px;color:var(--mute)}
+.viam{display:flex;gap:10px;align-items:flex-start;margin-top:16px;padding:12px 14px;border-radius:12px;background:#122826;font-size:14px}
+.viam .dot{margin-top:7px}
+.viam b{color:#5ED3C3}
+.viam small{display:block;font-size:12px;color:var(--mute);margin-top:2px}
 .copy{width:100%;margin-top:16px;min-height:44px;border:1px dashed #4A5566;background:transparent;border-radius:12px;color:var(--ink);font-size:14px;font-weight:500;padding:10px}
 </style>
 <main id="app">
@@ -92,6 +96,7 @@ main{max-width:560px;margin:0 auto;padding:calc(81px + env(safe-area-inset-top))
     <div class="card" style="margin-bottom:16px">
       <h2>Uscite per categoria</h2>
       <div class="cats" id="cats"></div>
+      <div id="viaM"></div>
       <div class="mix">
         <div class="lbl">Dove sono andate le entrate</div>
         <div class="mix-b" id="mix"></div>
@@ -145,9 +150,14 @@ main{max-width:560px;margin:0 auto;padding:calc(81px + env(safe-area-inset-top))
   </style>
   <section id="v-risparmi" hidden>
     <div class="card" style="margin-bottom:16px">
-      <div class="lbl">Risparmio totale da gennaio 2027</div>
+      <div class="lbl">Risparmio totale da gennaio 2027, al netto dei viaggi</div>
       <div class="big" id="totAll">0 €</div>
       <div class="lbl" id="totMed" style="margin-top:6px"></div>
+      <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--soft)">
+        <div class="lbl" id="viaT">Viaggi</div>
+        <div style="font-family:var(--hd);font-size:30px;font-weight:700;line-height:1.1;color:#5ED3C3" id="viaV">0 €</div>
+        <div class="lbl" id="viaN" style="margin-top:6px"></div>
+      </div>
     </div>
     <div class="card" style="margin-bottom:16px">
       <h2>Risparmio mese per mese</h2>
@@ -236,7 +246,7 @@ main{max-width:560px;margin:0 auto;padding:calc(81px + env(safe-area-inset-top))
     </div>
     <label class="f">Importo<input id="fImp" inputmode="decimal" autocomplete="off" placeholder="0,00 €"></label>
     <label class="f">Descrizione<input id="fDes" autocomplete="off" maxlength="80" placeholder="Es. Supermercato"></label>
-    <div class="f" id="fCatBox">Categoria<div class="cg" id="fCat"></div></div>
+    <div class="f" id="fCatBox">Categoria<div class="cg" id="fCat"></div><span id="fCatHint" style="font-weight:500;color:#5ED3C3" hidden>Viaggi non conta nelle uscite del mese: si somma nel totale viaggi dell'anno.</span></div>
     <label class="f">Data<input id="fDat" type="date" min="2027-01-01"></label>
     <div class="err" id="fErr" role="alert"></div>
     <div class="acts">
@@ -293,7 +303,8 @@ const CATS = [
   {id:'acquisti', n:'Acquisti online e prodotti fisici', s:'Acquisti', c:'#FFC266', bg:'#3A2F1A'},
   {id:'cene', n:'Cene / pranzi fuori', s:'Cene / pranzi', c:'#FF8A80', bg:'#3A2224'},
   {id:'abbigliamento', n:'Abbigliamento', s:'Abbigliamento', c:'#F5A3D7', bg:'#3A2434'},
-  {id:'serate', n:'Uscite / serate', s:'Serate', c:'#B49CFF', bg:'#2C2640'}
+  {id:'serate', n:'Uscite / serate', s:'Serate', c:'#B49CFF', bg:'#2C2640'},
+  {id:'viaggi', n:'Viaggi', s:'Viaggi', c:'#5ED3C3', bg:'#173532', annual:true}
 ];
 const ENTR = {n:'Entrata', c:'#C6F432', bg:'#2C3A1A'};
 const MESI = ['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
@@ -305,8 +316,8 @@ const money = c => eur.format(c/100);
 const money0 = c => eur0.format(Math.round(c/100));
 const pad = n => String(n).padStart(2,'0');
 const now = new Date();
-const today = now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
-const todayM = today.slice(0,7);
+let today = now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
+let todayM = today.slice(0,7);
 const catOf = id => CATS.find(c => c.id === id) || CATS[0];
 const mLabel = m => MESI[+m.slice(5)-1] + ' ' + m.slice(0,4);
 const addM = (m, d) => { let y = +m.slice(0,4), mo = +m.slice(5) - 1 + d; y += Math.floor(mo/12); mo = ((mo%12)+12)%12; return y+'-'+pad(mo+1); };
@@ -327,7 +338,8 @@ let form = {id:null, t:'spesa', cat:'spesa'};
 
 const maxMonth = () => { let m = todayM < START ? START : todayM; for (const i of items) if (i.data && i.data.slice(0,7) > m) m = i.data.slice(0,7); return m; };
 const inMonth = m => items.filter(i => i.data && i.data.slice(0,7) === m);
-const sums = list => { let e = 0, u = 0; const per = {}; for (const i of list) { if (i.t === 'entrata') e += i.imp; else { u += i.imp; per[i.cat] = (per[i.cat]||0) + i.imp; } } return {e, u, r: e - u, per, ne: list.filter(i=>i.t==='entrata').length, nu: list.filter(i=>i.t!=='entrata').length}; };
+const isV = i => i.t !== 'entrata' && i.cat === 'viaggi';
+const sums = list => { let e = 0, u = 0, v = 0; const per = {}; for (const i of list) { if (i.t === 'entrata') e += i.imp; else if (isV(i)) v += i.imp; else { u += i.imp; per[i.cat] = (per[i.cat]||0) + i.imp; } } return {e, u, v, r: e - u, per, ne: list.filter(i=>i.t==='entrata').length, nu: list.filter(i=>i.t!=='entrata' && !isV(i)).length, nv: list.filter(isV).length}; };
 const sorted = list => list.slice().sort((a,b) => (b.data||'').localeCompare(a.data||'') || (b.ts||0) - (a.ts||0));
 const plural = (n, s, p) => n === 0 ? 'nessun movimento' : n + ' ' + (n === 1 ? s : p);
 
@@ -351,8 +363,8 @@ function renderMese() {
   $('kR').textContent = money(s.r);
   $('kRp').textContent = s.e > 0 ? Math.round(s.r / s.e * 100) + '% delle entrate' : '—';
   const all = sums(items.filter(i => i.data && i.data.slice(0,7) >= START && i.data.slice(0,7) <= month));
-  $('kT').textContent = money(all.r);
-  const cats = CATS.map(c => ({...c, v: s.per[c.id] || 0})).sort((a,b) => b.v - a.v);
+  $('kT').textContent = money(all.r - all.v);
+  const cats = CATS.filter(c => !c.annual).map(c => ({...c, v: s.per[c.id] || 0})).sort((a,b) => b.v - a.v);
   $('cats').innerHTML = cats.map(c => { const p = s.u ? Math.round(c.v / s.u * 100) : 0; return `<div><div class="cat-t"><span><span class="dot" style="background:${c.c}"></span>${c.n}</span><b>${money(c.v)} <i>· ${p}%</i></b></div><div class="bar"><div style="width:${p}%;background:${c.c}"></div></div></div>`; }).join('');
   if (s.e > 0) {
     const base = Math.max(s.e, s.u);
@@ -360,6 +372,7 @@ function renderMese() {
     const sp = Math.round(s.u / s.e * 100);
     $('mixL').innerHTML = `<span>Speso ${sp}%</span><b>${s.r >= 0 ? 'Risparmiato ' + (100 - sp) + '%' : 'Sforato di ' + money(-s.r)}</b>`;
   } else { $('mix').innerHTML = ''; $('mixL').innerHTML = '<span>Aggiungi un\'entrata per vedere la divisione</span><b></b>'; }
+  $('viaM').innerHTML = s.v ? `<div class="viam"><span class="dot" style="background:#5ED3C3"></span><span>Viaggi questo mese: <b>${money(s.v)}</b><small>Non contano nelle uscite del mese: vanno nel totale viaggi dell'anno, in Risparmi.</small></span></div>` : '';
   const prevM = addM(month, -1), fissePrev = inMonth(prevM).filter(i => i.t !== 'entrata' && i.cat === 'fisse');
   const haFisse = list.some(i => i.t !== 'entrata' && i.cat === 'fisse');
   $('copyBox').innerHTML = (prevM >= START && fissePrev.length && !haFisse && col !== undefined) ? `<button class="copy" id="copyF">Copia le ${fissePrev.length} spese fisse di ${MESI[+prevM.slice(5)-1].toLowerCase()} in questo mese</button>` : '';
@@ -388,9 +401,13 @@ function renderRisp() {
   for (let y = 2027; y <= +maxM.slice(0,4); y++) years.push(String(y));
   if (!years.includes(anno)) anno = years[years.length - 1];
   const all = sums(items.filter(i => i.data && i.data.slice(0,7) >= START));
-  $('totAll').textContent = money0(all.r);
+  $('totAll').textContent = money0(all.r - all.v);
+  const va = sums(items.filter(i => i.data && i.data.slice(0,4) === anno));
+  $('viaT').textContent = 'Viaggi ' + anno;
+  $('viaV').textContent = money0(va.v);
+  $('viaN').textContent = va.nv ? va.nv + (va.nv === 1 ? ' spesa' : ' spese') + " dell'anno: non contano nelle uscite del mese e sono già tolte dal risparmio totale." : "Nessuna spesa per viaggi quest'anno. Le spese della categoria Viaggi si sommano qui: non contano nelle uscite del mese e vengono tolte dal risparmio totale.";
   const mesiPassati = []; for (let m = START; m <= maxM; m = addM(m, 1)) if (inMonth(m).length) mesiPassati.push(m);
-  $('totMed').textContent = mesiPassati.length ? 'Media ' + money0(all.r / mesiPassati.length) + ' al mese su ' + mesiPassati.length + (mesiPassati.length === 1 ? ' mese' : ' mesi') : 'Ancora nessun mese registrato';
+  $('totMed').textContent = mesiPassati.length ? 'Media ' + money0((all.r - all.v) / mesiPassati.length) + ' al mese su ' + mesiPassati.length + (mesiPassati.length === 1 ? ' mese' : ' mesi') : 'Ancora nessun mese registrato';
   $('anni').innerHTML = years.length > 1 ? years.map(y => `<button class="chip" data-y="${y}" aria-pressed="${y === anno}">${y}</button>`).join('') : '';
   const rows = MESI.map((n, k) => { const m = anno + '-' + pad(k+1), l = inMonth(m); return {m, n, has: l.length > 0, ...sums(l)}; });
   const mx = Math.max(1, ...rows.map(r => Math.abs(r.r)));
@@ -416,7 +433,7 @@ function go(v) { view = v; if (location.hash !== '#' + v) history.replaceState(n
 
 /* ---------- form ---------- */
 function setT(t) { form.t = t; document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === t)); $('fCatBox').hidden = t === 'entrata'; $('fDes').placeholder = t === 'entrata' ? 'Es. Stipendio' : 'Es. Supermercato'; }
-function setCat(c) { form.cat = c; $('fCat').innerHTML = CATS.map(k => `<button type="button" class="chip" data-c="${k.id}" aria-pressed="${k.id === c}"><span class="dot" style="background:${k.c}"></span>${k.s}</button>`).join(''); }
+function setCat(c) { form.cat = c; $('fCatHint').hidden = c !== 'viaggi'; $('fCat').innerHTML = CATS.map(k => `<button type="button" class="chip" data-c="${k.id}" aria-pressed="${k.id === c}"><span class="dot" style="background:${k.c}"></span>${k.s}</button>`).join(''); }
 function defDate() { return month === todayM ? today : month + '-01'; }
 function openForm(it, restore) {
   form = {id: it ? it.id : null, t: it ? it.t : 'spesa', cat: it && it.t !== 'entrata' && it.cat ? it.cat : 'spesa'};
@@ -482,6 +499,16 @@ document.addEventListener('click', e => {
   else if (t.dataset.c) setCat(t.dataset.c);
   else if (t.id === 'copyF') copiaFisse(t);
 });
+function refreshToday() {
+  const n = new Date(), t = n.getFullYear()+'-'+pad(n.getMonth()+1)+'-'+pad(n.getDate());
+  if (t === today) return;
+  const nuovoMese = t.slice(0,7) !== todayM;
+  today = t; todayM = t.slice(0,7);
+  if (nuovoMese) { month = todayM < START ? START : todayM; anno = month.slice(0,4); }
+  render();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshToday(); });
+addEventListener('pageshow', refreshToday);
 $('prev').onclick = () => { if (month > START) { month = addM(month, -1); anno = month.slice(0,4); render(); } };
 $('next').onclick = () => { month = addM(month, 1); anno = month.slice(0,4); render(); };
 $('add').onclick = () => openForm(null);
